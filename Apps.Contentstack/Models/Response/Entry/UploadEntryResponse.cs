@@ -18,4 +18,7 @@ public class UploadEntryResponse
 
     [Display("Created fields", Description = "Fields that did not exist in the target locale's entry and were created from the file. Contentstack keeps a localized entry in the shape it had when it was localized, so fields added to the content type afterwards are absent until an upload creates them.")]
     public IEnumerable<string>? CreatedFields { get; set; }
+
+    [Display("Localized links", Description = "Number of links that were pointed to a localized page. Only set when 'Localize links' is enabled.")]
+    public int? LocalizedLinks { get; set; }
 }

@@ -39,11 +39,11 @@ public class EntriesActionsTests : TestBaseMultipleConnections
         var actions = new EntriesActions(invocationContext, FileManager);
         var entryRequest = new EntryRequest
         {
-            ContentTypeId = "page",
-            ContentId = "blt3722af2e4979b90a"
+            ContentTypeId = "section_accordion",
+            ContentId = "bltfe81c68af3e20a15"
         };
 
-        var result = await actions.GetEntry(entryRequest, new LocaleRequest(), new FileExtensionRequest());
+        var result = await actions.GetEntry(entryRequest, new LocaleRequest { Locale= "ar-sa" }, new FileExtensionRequest());
 
         PrintResult(result);
         Assert.IsNotNull(result);

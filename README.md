@@ -65,7 +65,9 @@ name your connection for future reference e.g. 'My Contentstack connection'.
 - **Set entry string/number/date/boolean property** sets data to the specified entry's property.
 - **Search entries** returns a list of entries based on provided filter criteria, including environment, locale, tag, workflow stage, updated before/after, not updated by users, and not published by a user (checked against publish details of the selected environment and locale).
 - **Download entry content** downloads entry content converted to an HTML file, can exclude specified field IDs, can skip referenced entries of specified content types, and can optionally return referenced entry UIDs plus referenced entry/content type pairs from the root entry.
-- **Upload entry content** updates entry content from a file.
+- **Upload entry content** updates entry content from a file. Optional inputs:
+  - **Update URL** (default true). Set to false to keep the target entry's existing `url`, regardless of the uploaded file or the source entry.
+  - **Localize links** (default false) points internal links in rich text, link fields and `*_external_url` fields to the localized page (e.g. `https://example.com/contact-us` becomes `https://example.com/ar-sa/contact-us`). The page is found by its default-locale `url` and the link uses the page's actual `url` in the target locale, so localized slugs are respected. A link is only changed when the localized entry is published to the **Link environment** (required when this is enabled) in the target locale; otherwise the original link stays, and running the action again later picks it up. If the page is not published in the target locale, the locale's fallback chain is followed (e.g. `de-ch` → `de-de`), which covers content published once per language. Query strings and anchors are kept. **Internal domains** lists the hosts whose absolute links are localized (e.g. `example.com`, `www.example.com`); relative links are always internal.
 - **Get entry file metadata** extracts content type and entry IDs from a file.
 - **Publish entry** publish a specific entry based on ID.
 - **Add tag to entry** adds tag to specific entry.

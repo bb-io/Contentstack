@@ -30,4 +30,14 @@ public class UploadEntryRequest : IUploadContentInput
 
     [Display("Update URL", Description = "If set to false, the existing URL of the target entry is preserved, regardless of the value in the uploaded file or the source entry. Defaults to true.")]
     public bool? UpdateUrl { get; set; }
+
+    [Display("Localize links", Description = "If enabled, internal links in rich text, link fields and '*_external_url' fields are pointed to the localized page, provided that page is published in the target locale. Links whose localized page is not published stay unchanged, so running the action again later picks them up. Defaults to false.")]
+    public bool? LocalizeLinks { get; set; }
+
+    [Display("Internal domains", Description = "Domains whose links are localized, for example 'remote.com' and 'www.remote.com'. Relative links starting with '/' are always treated as internal. Only used when 'Localize links' is enabled.")]
+    public IEnumerable<string>? InternalDomains { get; set; }
+
+    [Display("Link environment", Description = "A localized page counts as published when its entry is published to this environment in the target locale. Required when 'Localize links' is enabled.")]
+    [DataSource(typeof(EnvironmentNameDataHandler))]
+    public string? LinkEnvironment { get; set; }
 }
