@@ -579,7 +579,10 @@ public class EntriesActions(InvocationContext invocationContext, IFileManagement
 
         var syncExcludedFieldIds = HtmlToJsonConverter.ExtractSyncExcludedFieldIds(memoryStream);
 
+        var preserveUrl = input.UpdateUrl == false;
+
         var entry = await GetEntryJObject(contentTypeId, entryId, input.Locale);
+        var originalUrl = entry["url"]?.DeepClone();
         await SyncFromSourceEntry(contentTypeId, entryId, entry, input.SourceLocale, syncExcludedFieldIds);
 
         var entryBeforeImport = (JObject)entry.DeepClone();
@@ -587,6 +590,9 @@ public class EntriesActions(InvocationContext invocationContext, IFileManagement
         var report = HtmlToJsonConverter.UpdateEntryFromHtml(memoryStream, entry, InvocationContext.Logger,
             structureFromSource: true);
         var errors = report.Errors;
+
+        if (preserveUrl)
+            RestoreUrl(entry, originalUrl);
 
         GuardEntryPayload(entryId, entryBeforeImport, entry, errors);
 
@@ -599,6 +605,7 @@ public class EntriesActions(InvocationContext invocationContext, IFileManagement
             try
             {
                 var refEntry = await GetEntryJObject(refContentTypeId, refEntryId, input.Locale);
+                var refOriginalUrl = refEntry["url"]?.DeepClone();
                 await SyncFromSourceEntry(refContentTypeId, refEntryId, refEntry, input.SourceLocale,
                     syncExcludedFieldIds);
 
@@ -606,6 +613,9 @@ public class EntriesActions(InvocationContext invocationContext, IFileManagement
                 memoryStream.Position = 0;
                 report.Add(HtmlToJsonConverter.UpdateReferencedEntryFromHtml(memoryStream, refContentTypeId,
                     refEntryId, refEntry, InvocationContext.Logger, structureFromSource: true));
+
+                if (preserveUrl)
+                    RestoreUrl(refEntry, refOriginalUrl);
                 GuardEntryPayload(refEntryId, refEntryBeforeImport, refEntry, report.Errors);
                 await UpdateEntry(refContentTypeId, refEntryId, refEntry, input.Locale);
             }
@@ -738,6 +748,14 @@ public class EntriesActions(InvocationContext invocationContext, IFileManagement
         }
 
         await UpdateEntry(contentTypeId, entryId, entryObject, locale);
+    }
+
+    private static void RestoreUrl(JObject entry, JToken? originalUrl)
+    {
+        if (originalUrl is null)
+            entry.Remove("url");
+        else
+            entry["url"] = originalUrl;
     }
 
     private void GuardEntryPayload(string entryId, JObject before, JObject after, ICollection<string> errors)
