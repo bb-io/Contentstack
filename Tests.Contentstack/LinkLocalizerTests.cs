@@ -184,6 +184,38 @@ public class LinkLocalizerTests
     }
 
     [TestMethod]
+    public async Task LocalizeEntry_ExcludedFields_AreLeftUntouchedWithEverythingInside()
+    {
+        var entry = JObject.Parse("""
+        {
+          "body": { "type": "doc", "children": [
+            { "type": "a", "attrs": { "url": "https://example.com/contact-us" } } ] },
+          "intro": { "type": "doc", "children": [
+            { "type": "a", "attrs": { "url": "https://example.com/contact-us" } } ] },
+          "cta": { "title": "t", "href": "/pricing" },
+          "cta_external_url": "https://example.com/contact-us",
+          "group": [ { "cta": { "title": "t", "href": "/pricing" }, "cta_external_url": "https://example.com/contact-us" } ]
+        }
+        """);
+        var fields = new LinkFieldNames();
+        fields.LinkFields.Add("cta");
+        fields.ExternalUrlFields.Add("cta_external_url");
+        var errors = new List<string>();
+
+        var count = await Create().LocalizeEntryAsync(entry, fields, errors,
+            new HashSet<string> { "body", "cta_external_url" });
+
+        Assert.AreEqual(3, count);
+        Assert.AreEqual("https://example.com/contact-us", (string?)entry.SelectToken("body.children[0].attrs.url"));
+        Assert.AreEqual("https://example.com/contact-us", (string?)entry["cta_external_url"]);
+        Assert.AreEqual("https://example.com/contact-us",
+            (string?)entry.SelectToken("group[0].cta_external_url"), "Excluded by field id at any depth");
+        Assert.AreEqual("https://example.com/ar-sa/contact-us", (string?)entry.SelectToken("intro.children[0].attrs.url"));
+        Assert.AreEqual("/ar-sa/الأسعار", (string?)entry.SelectToken("cta.href"));
+        Assert.AreEqual("/ar-sa/الأسعار", (string?)entry.SelectToken("group[0].cta.href"));
+    }
+
+    [TestMethod]
     public async Task LocalizeEntry_LookupFailure_KeepsLinkAndReportsOnce()
     {
         var entry = JObject.Parse("""

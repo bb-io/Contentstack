@@ -44,11 +44,12 @@ public sealed partial class LinkLocalizer
         return localized == url ? null : localized;
     }
 
-    public async Task<int> LocalizeEntryAsync(JObject entry, LinkFieldNames fields, ICollection<string> errors)
+    public async Task<int> LocalizeEntryAsync(JObject entry, LinkFieldNames fields, ICollection<string> errors,
+        ISet<string>? excludedFieldIds = null)
     {
         var count = 0;
 
-        foreach (var value in CollectLinkValues(entry, fields))
+        foreach (var value in CollectLinkValues(entry, fields, excludedFieldIds))
         {
             var original = (string)value.Value!;
 
@@ -72,7 +73,8 @@ public sealed partial class LinkLocalizer
         return count;
     }
 
-    private static List<JValue> CollectLinkValues(JObject entry, LinkFieldNames fields)
+    private static List<JValue> CollectLinkValues(JObject entry, LinkFieldNames fields,
+        ISet<string>? excludedFieldIds)
     {
         var values = new List<JValue>();
         var seen = new HashSet<JValue>(ReferenceEqualityComparer.Instance);
@@ -108,22 +110,39 @@ public sealed partial class LinkLocalizer
                 Add(token);
         }
 
-        foreach (var node in entry.DescendantsAndSelf().OfType<JObject>().ToList())
+        void Walk(JToken? token)
         {
-            if (node["type"] is JValue { Type: JTokenType.String } type
-                && (string?)type.Value == "a"
-                && node["attrs"] is JObject attrs)
-                Add(attrs["url"]);
-
-            foreach (var property in node.Properties())
+            switch (token)
             {
-                if (fields.LinkFields.Contains(property.Name))
-                    AddHrefs(property.Value);
+                case JObject node:
+                    if (node["type"] is JValue { Type: JTokenType.String } type
+                        && (string?)type.Value == "a"
+                        && node["attrs"] is JObject attrs)
+                        Add(attrs["url"]);
 
-                if (fields.ExternalUrlFields.Contains(property.Name))
-                    AddStrings(property.Value);
+                    foreach (var property in node.Properties().ToList())
+                    {
+                        if (excludedFieldIds?.Contains(property.Name) == true)
+                            continue;
+
+                        if (fields.LinkFields.Contains(property.Name))
+                            AddHrefs(property.Value);
+
+                        if (fields.ExternalUrlFields.Contains(property.Name))
+                            AddStrings(property.Value);
+
+                        Walk(property.Value);
+                    }
+
+                    break;
+                case JArray items:
+                    foreach (var item in items)
+                        Walk(item);
+                    break;
             }
         }
+
+        Walk(entry);
 
         return values;
     }

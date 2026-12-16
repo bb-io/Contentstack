@@ -600,7 +600,8 @@ public class EntriesActions(InvocationContext invocationContext, IFileManagement
         var linkLocalizer = await CreateLinkLocalizerAsync(input, entry);
         var localizedLinks = 0;
         if (linkLocalizer is not null)
-            localizedLinks += await LocalizeLinksAsync(linkLocalizer, contentTypeId, entry, errors);
+            localizedLinks += await LocalizeLinksAsync(linkLocalizer, contentTypeId, entry, errors,
+                syncExcludedFieldIds);
 
         await UpdateEntry(contentTypeId, entryId, entry, input.Locale);
 
@@ -625,7 +626,8 @@ public class EntriesActions(InvocationContext invocationContext, IFileManagement
                 GuardEntryPayload(refEntryId, refEntryBeforeImport, refEntry, report.Errors);
 
                 if (linkLocalizer is not null)
-                    localizedLinks += await LocalizeLinksAsync(linkLocalizer, refContentTypeId, refEntry, errors);
+                    localizedLinks += await LocalizeLinksAsync(linkLocalizer, refContentTypeId, refEntry, errors,
+                        syncExcludedFieldIds);
 
                 await UpdateEntry(refContentTypeId, refEntryId, refEntry, input.Locale);
             }
@@ -783,10 +785,11 @@ public class EntriesActions(InvocationContext invocationContext, IFileManagement
     }
 
     private async Task<int> LocalizeLinksAsync(LinkLocalizer localizer, string contentTypeId, JObject entry,
-        ICollection<string> errors)
+        ICollection<string> errors, ISet<string> excludedFieldIds)
     {
         var contentType = await GetContentType(contentTypeId);
-        return await localizer.LocalizeEntryAsync(entry, LinkFieldNames.FromSchema(contentType.Schema), errors);
+        return await localizer.LocalizeEntryAsync(entry, LinkFieldNames.FromSchema(contentType.Schema), errors,
+            excludedFieldIds);
     }
 
     private static void RestoreUrl(JObject entry, JToken? originalUrl)
