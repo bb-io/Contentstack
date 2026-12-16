@@ -36,7 +36,7 @@ public static class ContentstackErrorParser
             if (error.Errors is not null)
                 parts.Add(error.Errors.ToString());
 
-            return new PluginApplicationException(string.Join("; ", parts));
+            return new PluginApplicationException($"{string.Join("; ", parts)} | Raw: {Summarize(content, 2000)}");
         }
 
         var body = Summarize(content);
