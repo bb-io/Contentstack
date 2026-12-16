@@ -3,6 +3,7 @@ using Apps.Contentstack.Constants;
 using Apps.Contentstack.DataSourceHandlers;
 using Apps.Contentstack.HtmlConversion;
 using Apps.Contentstack.Invocables;
+using Apps.Contentstack.LinkLocalization;
 using Apps.Contentstack.Models.Entities;
 using Apps.Contentstack.Models.Request;
 using Apps.Contentstack.Models.Request.Entry;
@@ -101,6 +102,7 @@ public class EntriesActions(InvocationContext invocationContext, IFileManagement
             var contentTypes = await new ContentTypesActions(InvocationContext).ListContentTypes(null);
             contentTypeIds = contentTypes.Items.Select(x => x.Uid).ToArray();
         }
+        
 
         var allEntries = new List<EntryEntity>();
 
@@ -579,7 +581,10 @@ public class EntriesActions(InvocationContext invocationContext, IFileManagement
 
         var syncExcludedFieldIds = HtmlToJsonConverter.ExtractSyncExcludedFieldIds(memoryStream);
 
+        var preserveUrl = input.UpdateUrl == false;
+
         var entry = await GetEntryJObject(contentTypeId, entryId, input.Locale);
+        var originalUrl = entry["url"]?.DeepClone();
         await SyncFromSourceEntry(contentTypeId, entryId, entry, input.SourceLocale, syncExcludedFieldIds);
 
         var entryBeforeImport = (JObject)entry.DeepClone();
@@ -588,7 +593,16 @@ public class EntriesActions(InvocationContext invocationContext, IFileManagement
             structureFromSource: true);
         var errors = report.Errors;
 
+        if (preserveUrl)
+            RestoreUrl(entry, originalUrl);
+
         GuardEntryPayload(entryId, entryBeforeImport, entry, errors);
+
+        var linkLocalizer = await CreateLinkLocalizerAsync(input, entry);
+        var localizedLinks = 0;
+        if (linkLocalizer is not null)
+            localizedLinks += await LocalizeLinksAsync(linkLocalizer, contentTypeId, entry, errors,
+                syncExcludedFieldIds);
 
         await UpdateEntry(contentTypeId, entryId, entry, input.Locale);
 
@@ -599,6 +613,7 @@ public class EntriesActions(InvocationContext invocationContext, IFileManagement
             try
             {
                 var refEntry = await GetEntryJObject(refContentTypeId, refEntryId, input.Locale);
+                var refOriginalUrl = refEntry["url"]?.DeepClone();
                 await SyncFromSourceEntry(refContentTypeId, refEntryId, refEntry, input.SourceLocale,
                     syncExcludedFieldIds);
 
@@ -606,7 +621,15 @@ public class EntriesActions(InvocationContext invocationContext, IFileManagement
                 memoryStream.Position = 0;
                 report.Add(HtmlToJsonConverter.UpdateReferencedEntryFromHtml(memoryStream, refContentTypeId,
                     refEntryId, refEntry, InvocationContext.Logger, structureFromSource: true));
+
+                if (preserveUrl)
+                    RestoreUrl(refEntry, refOriginalUrl);
                 GuardEntryPayload(refEntryId, refEntryBeforeImport, refEntry, report.Errors);
+
+                if (linkLocalizer is not null)
+                    localizedLinks += await LocalizeLinksAsync(linkLocalizer, refContentTypeId, refEntry, errors,
+                        syncExcludedFieldIds);
+
                 await UpdateEntry(refContentTypeId, refEntryId, refEntry, input.Locale);
             }
             catch (Exception ex)
@@ -620,7 +643,8 @@ public class EntriesActions(InvocationContext invocationContext, IFileManagement
             ContentTypeId = contentTypeId,
             EntryId = entryId,
             Errors = errors.Count > 0 ? errors : null,
-            CreatedFields = report.CreatedFields.Count > 0 ? report.CreatedFields : null
+            CreatedFields = report.CreatedFields.Count > 0 ? report.CreatedFields : null,
+            LocalizedLinks = linkLocalizer is null ? null : localizedLinks
         };
 
         if (transformation is not null)
@@ -738,6 +762,43 @@ public class EntriesActions(InvocationContext invocationContext, IFileManagement
         }
 
         await UpdateEntry(contentTypeId, entryId, entryObject, locale);
+    }
+
+    private async Task<LinkLocalizer?> CreateLinkLocalizerAsync(UploadEntryRequest input, JObject entry)
+    {
+        if (input.LocalizeLinks != true)
+            return null;
+
+        var targetLocale = input.Locale ?? entry["locale"]?.ToString();
+        if (string.IsNullOrWhiteSpace(targetLocale))
+            return null;
+
+        if (string.IsNullOrWhiteSpace(input.LinkEnvironment))
+            throw new PluginMisconfigurationException(
+                "Select the 'Link environment' when 'Localize links' is enabled. It decides whether a localized page counts as published.");
+
+        var environmentUid = await GetEnvironmentUidByName(input.LinkEnvironment);
+
+        var resolver = new EntryLinkResolver(Client, Creds, environmentUid!);
+        var prefixLocales = await resolver.GetLocalePrefixesAsync(targetLocale);
+
+        return new LinkLocalizer(input.InternalDomains, targetLocale, prefixLocales, resolver);
+    }
+
+    private async Task<int> LocalizeLinksAsync(LinkLocalizer localizer, string contentTypeId, JObject entry,
+        ICollection<string> errors, ISet<string> excludedFieldIds)
+    {
+        var contentType = await GetContentType(contentTypeId);
+        return await localizer.LocalizeEntryAsync(entry, LinkFieldNames.FromSchema(contentType.Schema), errors,
+            excludedFieldIds);
+    }
+
+    private static void RestoreUrl(JObject entry, JToken? originalUrl)
+    {
+        if (originalUrl is null)
+            entry.Remove("url");
+        else
+            entry["url"] = originalUrl;
     }
 
     private void GuardEntryPayload(string entryId, JObject before, JObject after, ICollection<string> errors)
