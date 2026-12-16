@@ -23,7 +23,7 @@ public abstract class ContentstackWebhookHandler : IWebhookEventHandler, IAsyncV
         var client = new ContentstackClient(creds);
 
         var request = new ContentstackRequest("v3/webhooks", Method.Post, creds)
-            .WithJsonBody(new CreateWebhookRequest()
+            .WithJsonBody(new CreateWebhookRequest
             {
                 Webhook = new()
                 {
