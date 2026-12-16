@@ -102,6 +102,7 @@ public class EntriesActions(InvocationContext invocationContext, IFileManagement
             var contentTypes = await new ContentTypesActions(InvocationContext).ListContentTypes(null);
             contentTypeIds = contentTypes.Items.Select(x => x.Uid).ToArray();
         }
+        
 
         var allEntries = new List<EntryEntity>();
 
