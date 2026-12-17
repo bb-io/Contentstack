@@ -191,7 +191,6 @@ public class EntriesActions(InvocationContext invocationContext, IFileManagement
                       "Fails without writing if the entry is not localized to the selected locale.")]
     public async Task<SetLocalizedFileFieldResponse> SetLocalizedFileField(
         [ActionParameter] EntryRequest entry,
-        [ActionParameter] LocaleRequest locale,
         [ActionParameter] Models.Request.Asset.AssetRequest asset,
         [ActionParameter] SetLocalizedFileFieldRequest input)
     {
@@ -199,32 +198,32 @@ public class EntriesActions(InvocationContext invocationContext, IFileManagement
             throw new PluginMisconfigurationException("'Content type ID' input is required.");
         if (string.IsNullOrWhiteSpace(entry.ContentId))
             throw new PluginMisconfigurationException("'Entry ID' input is required.");
-        if (string.IsNullOrWhiteSpace(locale.Locale))
+        if (string.IsNullOrWhiteSpace(input.Locale))
             throw new PluginMisconfigurationException("'Locale' input is required.");
 
         var contentType = await GetContentType(entry.ContentTypeId);
-        var current = await GetEntryJObject(entry.ContentTypeId, entry.ContentId, locale.Locale);
+        var current = await GetEntryJObject(entry.ContentTypeId, entry.ContentId, input.Locale);
 
         var response = new SetLocalizedFileFieldResponse
         {
             EntryId = entry.ContentId,
-            Locale = locale.Locale,
+            Locale = input.Locale,
             AssetUid = asset.AssetId
         };
 
-        var patch = LocalizedFileFieldPatcher.BuildPatch(input.FieldPath, asset.AssetId, locale.Locale,
+        var patch = LocalizedFileFieldPatcher.BuildPatch(input.FieldPath, asset.AssetId, input.Locale,
             entry.ContentId, current, contentType.Schema);
         if (patch is null)
             return response; // Already points to this asset: don't create a new draft version.
 
         var endpoint = $"v3/content_types/{entry.ContentTypeId}/entries/{entry.ContentId}"
-            .SetQueryParameter("locale", locale.Locale);
+            .SetQueryParameter("locale", input.Locale);
         var request = new ContentstackRequest(endpoint, Method.Put, Creds)
             .WithJsonBody(new { entry = patch });
         await Client.ExecuteWithErrorHandling(request);
 
-        var saved = await GetEntryJObject(entry.ContentTypeId, entry.ContentId, locale.Locale);
-        var stillPending = LocalizedFileFieldPatcher.BuildPatch(input.FieldPath, asset.AssetId, locale.Locale,
+        var saved = await GetEntryJObject(entry.ContentTypeId, entry.ContentId, input.Locale);
+        var stillPending = LocalizedFileFieldPatcher.BuildPatch(input.FieldPath, asset.AssetId, input.Locale,
             entry.ContentId, saved, contentType.Schema);
         if (stillPending is not null)
             throw new PluginApplicationException(
