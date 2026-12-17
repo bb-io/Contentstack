@@ -5,6 +5,7 @@ using Apps.Contentstack.Models.Response;
 using Apps.Contentstack.Models.Response.Asset;
 using Blackbird.Applications.Sdk.Common;
 using Blackbird.Applications.Sdk.Common.Actions;
+using Blackbird.Applications.Sdk.Common.Exceptions;
 using Blackbird.Applications.Sdk.Common.Invocation;
 using Blackbird.Applications.SDK.Extensions.FileManagement.Interfaces;
 using Blackbird.Applications.Sdk.Utils.Extensions.Http;
@@ -32,7 +33,7 @@ public class AssetsActions(InvocationContext invocationContext, IFileManagementC
     }
 
     [Action("Upload asset", Description = "Upload a new asset")]
-    public async Task UploadAsset([ActionParameter] UploadAssetRequest input)
+    public async Task<UploadedAssetOutput> UploadAsset([ActionParameter] UploadAssetRequest input)
     {
         var file = await fileManagementClient.DownloadAsync(input.File);
 
@@ -48,7 +49,16 @@ public class AssetsActions(InvocationContext invocationContext, IFileManagementC
         request.AddFile("asset[upload]", () => file, input.File.Name!);
         request.AlwaysMultipartFormData = true;
 
-        await Client.ExecuteWithErrorHandling(request);
+        var created = await Client.ExecuteWithErrorHandling<AssetResponse>(request);
+
+        if (string.IsNullOrWhiteSpace(created.Asset?.Uid))
+        {
+            throw new PluginApplicationException(
+                "Contentstack accepted the upload but did not return an asset UID. " +
+                "Check the Assets section in Contentstack before retrying.");
+        }
+
+        return new UploadedAssetOutput { AssetUid = created.Asset.Uid };
     }
 
     [Action("Publish asset", Description = "Publish a specific asset based on ID")]
