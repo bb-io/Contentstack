@@ -185,6 +185,55 @@ public class EntriesActions(InvocationContext invocationContext, IFileManagement
         };
     }
 
+    [Action("Set localized file field",
+        Description = "Point a single file field of an existing localized entry to an asset (e.g. a translated file). " +
+                      "Only that field is updated and the entry is saved as a draft, not published. " +
+                      "Fails without writing if the entry is not localized to the selected locale.")]
+    public async Task<SetLocalizedFileFieldResponse> SetLocalizedFileField(
+        [ActionParameter] EntryRequest entry,
+        [ActionParameter] LocaleRequest locale,
+        [ActionParameter] Models.Request.Asset.AssetRequest asset,
+        [ActionParameter] SetLocalizedFileFieldRequest input)
+    {
+        if (string.IsNullOrWhiteSpace(entry.ContentTypeId))
+            throw new PluginMisconfigurationException("'Content type ID' input is required.");
+        if (string.IsNullOrWhiteSpace(entry.ContentId))
+            throw new PluginMisconfigurationException("'Entry ID' input is required.");
+        if (string.IsNullOrWhiteSpace(locale.Locale))
+            throw new PluginMisconfigurationException("'Locale' input is required.");
+
+        var contentType = await GetContentType(entry.ContentTypeId);
+        var current = await GetEntryJObject(entry.ContentTypeId, entry.ContentId, locale.Locale);
+
+        var response = new SetLocalizedFileFieldResponse
+        {
+            EntryId = entry.ContentId,
+            Locale = locale.Locale,
+            AssetUid = asset.AssetId
+        };
+
+        var patch = LocalizedFileFieldPatcher.BuildPatch(input.FieldPath, asset.AssetId, locale.Locale,
+            entry.ContentId, current, contentType.Schema);
+        if (patch is null)
+            return response; // Already points to this asset: don't create a new draft version.
+
+        var endpoint = $"v3/content_types/{entry.ContentTypeId}/entries/{entry.ContentId}"
+            .SetQueryParameter("locale", locale.Locale);
+        var request = new ContentstackRequest(endpoint, Method.Put, Creds)
+            .WithJsonBody(new { entry = patch });
+        await Client.ExecuteWithErrorHandling(request);
+
+        var saved = await GetEntryJObject(entry.ContentTypeId, entry.ContentId, locale.Locale);
+        var stillPending = LocalizedFileFieldPatcher.BuildPatch(input.FieldPath, asset.AssetId, locale.Locale,
+            entry.ContentId, saved, contentType.Schema);
+        if (stillPending is not null)
+            throw new PluginApplicationException(
+                $"The entry was saved, but field '{input.FieldPath}' does not reference asset '{asset.AssetId}' when read back. Check the entry in Contentstack before publishing.");
+
+        response.Updated = true;
+        return response;
+    }
+
     [Action("Get entry locales", Description = "Get all locales that an entry exists in")]
     public async Task<GetEntryLocalesResponse> GetEntryLocales([ActionParameter] EntryRequest input)
     {
